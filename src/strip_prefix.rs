@@ -48,9 +48,7 @@ impl<'a> HookConfigBuilder<'a> {
     /// * `VetisResult<HookConfig>` - The `HookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<HookConfig> {
         Ok(HookConfig {
-            matcher: self
-                .matcher
-                .map_or(None, |val| Some(val)),
+            matcher: self.matcher,
             target: self
                 .target
                 .to_compact_string(),
@@ -58,7 +56,7 @@ impl<'a> HookConfigBuilder<'a> {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 /// A struct with regex rewrite configuration.
 ///
 /// # Fields
@@ -83,9 +81,10 @@ pub struct HookConfig {
 
 #[typetag::serde(name = "strip_prefix")]
 impl vetis::hook::HookConfig for HookConfig {
-    fn matcher(&self) -> Option<&Box<dyn MatcherConfig>> {
+    fn matcher(&self) -> Option<&dyn MatcherConfig> {
         self.matcher
             .as_ref()
+            .map(|m| m.as_ref())
     }
 
     fn boxed_clone(&self) -> Box<dyn vetis::hook::HookConfig> {
@@ -115,6 +114,15 @@ impl HookConfig {
     pub fn target(&self) -> &str {
         &self.target
     }
+
+    /// Return mutable match pattern
+    ///
+    /// # Returns
+    ///
+    /// * `&mut Str` - Rewrite mode.
+    pub fn target_mut(&mut self) -> &mut Str {
+        &mut self.target
+    }
 }
 
 /// HookReplaceHook allow replace uri
@@ -135,16 +143,16 @@ impl StripPrefixHook {
 }
 
 impl Hook for StripPrefixHook {
-    fn setup<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
+    fn init<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
         Box::pin(async move {
             let target = Regex::new(&self.config.target)
                 .map_err(|e| VetisError::hook(e.to_compact_string()))?;
 
-            let matcher = if let Some(matcher_config) = &self.config.matcher {
-                Some(matcher_config.boxed_matcher())
-            } else {
-                None
-            };
+            let matcher = self
+                .config
+                .matcher
+                .as_ref()
+                .map(|matcher_config| matcher_config.boxed_matcher());
             self.target = Some(target);
             self.matcher = matcher;
             Ok(())

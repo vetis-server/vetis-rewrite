@@ -32,7 +32,7 @@ async fn test_from_file() -> VetisTestResult<()> {
         .server()
         .clone();
 
-    let mut server = Vetis::from_config(config_clone).await?;
+    let mut server = Vetis::from_config(config_clone);
     server
         .start()
         .await?;

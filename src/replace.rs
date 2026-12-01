@@ -70,9 +70,7 @@ impl<'a> HookConfigBuilder<'a> {
     /// * `VetisResult<HookConfig>` - The `HookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<HookConfig> {
         Ok(HookConfig {
-            matcher: self
-                .matcher
-                .map_or(None, |val| Some(val)),
+            matcher: self.matcher,
             target: self
                 .target
                 .to_compact_string(),
@@ -84,7 +82,7 @@ impl<'a> HookConfigBuilder<'a> {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 /// A struct with regex rewrite configuration.
 ///
 /// # Fields
@@ -112,9 +110,10 @@ pub struct HookConfig {
 
 #[typetag::serde(name = "path_replace")]
 impl vetis::hook::HookConfig for HookConfig {
-    fn matcher(&self) -> Option<&Box<dyn MatcherConfig>> {
+    fn matcher(&self) -> Option<&dyn MatcherConfig> {
         self.matcher
             .as_ref()
+            .map(|m| m.as_ref())
     }
 
     fn boxed_clone(&self) -> Box<dyn vetis::hook::HookConfig> {
@@ -145,6 +144,15 @@ impl HookConfig {
         &self.target
     }
 
+    /// Return mutable match pattern
+    ///
+    /// # Returns
+    ///
+    /// * `&mut Str` - Rewrite mode.
+    pub fn target_mut(&mut self) -> &mut Str {
+        &mut self.target
+    }
+
     /// Return replacement expression
     ///
     /// # Returns
@@ -154,13 +162,31 @@ impl HookConfig {
         &self.replacement
     }
 
+    /// Return mutable replacement expression
+    ///
+    /// # Returns
+    ///
+    /// * `&mut Str` - Rewrite mode.
+    pub fn replacement_mut(&mut self) -> &mut Str {
+        &mut self.replacement
+    }
+
     /// Return replacement limit
     ///
     /// # Returns
     ///
-    /// * `u8` - Rewrite mode.
+    /// * `Option<usize>` - Rewrite mode.
     pub fn limit(&self) -> Option<usize> {
         self.limit
+    }
+
+    /// Return mutable replacement limit
+    ///
+    /// # Returns
+    ///
+    /// * `&mut Option<usize>` - Rewrite mode.
+    pub fn limit_mut(&mut self) -> Option<&mut usize> {
+        self.limit.as_mut()
     }
 }
 
@@ -182,15 +208,15 @@ impl HookReplaceHook {
 }
 
 impl Hook for HookReplaceHook {
-    fn setup<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
+    fn init<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
         Box::pin(async move {
             let target = Regex::new(&self.config.target)
                 .map_err(|e| VetisError::hook(e.to_compact_string()))?;
-            let matcher = if let Some(matcher_config) = &self.config.matcher {
-                Some(matcher_config.boxed_matcher())
-            } else {
-                None
-            };
+            let matcher = self
+                .config
+                .matcher
+                .as_ref()
+                .map(|matcher_config| matcher_config.boxed_matcher());
             self.target = Some(target);
             self.matcher = matcher;
             Ok(())

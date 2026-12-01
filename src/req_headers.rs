@@ -42,9 +42,7 @@ impl<'a> HookConfigBuilder<'a> {
     /// * `VetisResult<HookConfig>` - The `HookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<HookConfig> {
         Ok(HookConfig {
-            matcher: self
-                .matcher
-                .map_or(None, |val| Some(val)),
+            matcher: self.matcher,
             pattern: self
                 .pattern
                 .to_compact_string(),
@@ -55,7 +53,7 @@ impl<'a> HookConfigBuilder<'a> {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 /// A struct with basic authentication configuration.
 ///
 /// # Fields
@@ -82,9 +80,10 @@ pub struct HookConfig {
 
 #[typetag::serde(name = "req_headers_rewrite")]
 impl vetis::hook::HookConfig for HookConfig {
-    fn matcher(&self) -> Option<&Box<dyn MatcherConfig>> {
+    fn matcher(&self) -> Option<&dyn MatcherConfig> {
         self.matcher
             .as_ref()
+            .map(|m| m.as_ref())
     }
 
     fn boxed_clone(&self) -> Box<dyn vetis::hook::HookConfig> {
@@ -119,6 +118,15 @@ impl HookConfig {
         &self.pattern
     }
 
+    /// Return mutable match pattern
+    ///
+    /// # Returns
+    ///
+    /// * `&mut Str` - Rewrite mode.
+    pub fn pattern_mut(&mut self) -> &mut Str {
+        &mut self.pattern
+    }
+
     /// Return replacement expression
     ///
     /// # Returns
@@ -126,6 +134,15 @@ impl HookConfig {
     /// * `&String` - Rewrite mode.
     pub fn replacement(&self) -> &str {
         &self.replacement
+    }
+
+    /// Return mutable replacement expression
+    ///
+    /// # Returns
+    ///
+    /// * `&mut Str` - Rewrite mode.
+    pub fn replacement_mut(&mut self) -> &mut Str {
+        &mut self.replacement
     }
 }
 
@@ -147,13 +164,13 @@ impl ReqHeaderHook {
 }
 
 impl Hook for ReqHeaderHook {
-    fn setup<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
+    fn init<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
         Box::pin(async move {
-            let matcher = if let Some(matcher_config) = &self.config.matcher {
-                Some(matcher_config.boxed_matcher())
-            } else {
-                None
-            };
+            let matcher = self
+                .config
+                .matcher
+                .as_ref()
+                .map(|matcher_config| matcher_config.boxed_matcher());
             self.matcher = matcher;
             Ok(())
         })
