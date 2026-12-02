@@ -161,6 +161,16 @@ impl ReqHeaderHook {
     pub fn new(config: HookConfig) -> Self {
         Self { matcher: None, config }
     }
+
+    /// Return reference to the hook configuration
+    pub fn config(&self) -> &HookConfig {
+        &self.config
+    }
+
+    /// Return mutable reference to the hook configuration
+    pub fn config_mut(&mut self) -> &mut HookConfig {
+        &mut self.config
+    }
 }
 
 impl Hook for ReqHeaderHook {

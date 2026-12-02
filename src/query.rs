@@ -122,12 +122,21 @@ impl HookConfig {
         HookConfigBuilder { matcher: None, target: "/api", replacement: "/api.php?action=$1" }
     }
 
-    /// Return match pattern
+    /// Return query target pattern
     ///
     /// # Returns
     ///
     /// * `&str` - Rewrite mode.
     pub fn target(&self) -> &str {
+        &self.target
+    }
+
+    /// Return mutable reference to the target pattern
+    ///
+    /// # Returns
+    ///
+    /// * `&str` - Rewrite mode.
+    pub fn target_mut(&mut self) -> &str {
         &self.target
     }
 
@@ -137,6 +146,15 @@ impl HookConfig {
     ///
     /// * `&str` - Rewrite mode.
     pub fn replacement(&self) -> &str {
+        &self.replacement
+    }
+
+    /// Return mutable reference to the replacement expression
+    ///
+    /// # Returns
+    ///
+    /// * `&str` - Rewrite mode.
+    pub fn replacement_mut(&mut self) -> &str {
         &self.replacement
     }
 }
@@ -155,6 +173,16 @@ impl QueryHook {
     /// Build a new RegexHook out of its configuration
     pub fn new(config: HookConfig) -> Self {
         Self { matcher: None, target: None, config }
+    }
+
+    /// Return reference to the hook configuration
+    pub fn config(&self) -> &HookConfig {
+        &self.config
+    }
+
+    /// Return mutable reference to the hook configuration
+    pub fn config_mut(&mut self) -> &mut HookConfig {
+        &mut self.config
     }
 }
 
