@@ -7,7 +7,7 @@ use vetis::{
     matcher::{Matcher, MatcherConfig},
 };
 
-/// A builder for creating a `RewriteModuleConfig`.
+/// A builder for creating a `ReqHeadersHookConfig`.
 pub struct HookConfigBuilder<'a> {
     matcher: Option<Box<dyn MatcherConfig>>,
     pattern: &'a str,
@@ -15,6 +15,23 @@ pub struct HookConfigBuilder<'a> {
 }
 
 impl<'a> HookConfigBuilder<'a> {
+    /// Allow set a matcher
+    ///
+    /// # Arguments
+    ///
+    /// * `matcher` - Matcher configuration to use
+    ///
+    /// # Returns
+    ///
+    /// * `Self` - The builder.
+    pub fn matcher<M>(mut self, matcher: M) -> Self
+    where
+        M: MatcherConfig + Send + Sync + 'static,
+    {
+        self.matcher = Some(Box::new(matcher));
+        self
+    }
+
     /// Allow set a pattern
     ///
     /// # Returns

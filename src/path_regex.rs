@@ -6,19 +6,24 @@ use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 use vetis::{
     Request, Response, Str, VetisFutureResult, VetisHook, VetisResult,
-    errors::VetisError,
+    errors::{ConfigError, VetisError},
     hook::{Hook, HookPhase},
     matcher::{Matcher, MatcherConfig},
 };
 
-/// A builder for creating a `HookConfig`.
+/// A builder to help create `RewriteHookConfig`.
 pub struct HookConfigBuilder<'a> {
     matcher: Option<Box<dyn MatcherConfig>>,
     target: &'a str,
+    replacement: &'a str,
 }
 
 impl<'a> HookConfigBuilder<'a> {
     /// Allow set a matcher
+    ///
+    /// # Arguments
+    ///
+    /// * `matcher` - Matcher configuration to use
     ///
     /// # Returns
     ///
@@ -31,7 +36,11 @@ impl<'a> HookConfigBuilder<'a> {
         self
     }
 
-    /// Allow set a target
+    /// Allow set a target pattern
+    ///
+    /// # Arguments
+    ///
+    /// * `target` - Regex pattern to use
     ///
     /// # Returns
     ///
@@ -41,16 +50,44 @@ impl<'a> HookConfigBuilder<'a> {
         self
     }
 
-    /// Build the `HookConfig` with the configured settings.
+    /// Allow set a replacement pattern
+    ///
+    /// # Arguments
+    ///
+    /// * `replacement` - Allow specify the replacement pattern with capture group placeholders
     ///
     /// # Returns
     ///
-    /// * `VetisResult<HookConfig>` - The `HookConfig` with the configured settings.
-    pub fn build(self) -> VetisResult<HookConfig> {
-        Ok(HookConfig {
+    /// * `Self` - The builder.
+    pub fn replacement(mut self, replacement: &'a str) -> Self {
+        self.replacement = replacement;
+        self
+    }
+
+    /// Build the `PathRegexRewriteHookConfig` with the configured settings.
+    ///
+    /// # Returns
+    ///
+    /// * `VetisResult<PathRegexRewriteHookConfig>` - The `PathRegexRewriteHookConfig` with the configured settings.
+    pub fn build(self) -> VetisResult<PathRegexRewriteHookConfig> {
+        if let Err(e) = Regex::new(self.target) {
+            return Err(VetisError::Hook(e.to_compact_string()));
+        }
+
+        if self
+            .replacement
+            .is_empty()
+        {
+            return Err(VetisError::config(ConfigError::hook("Replacement cannot be empty!")));
+        }
+
+        Ok(PathRegexRewriteHookConfig {
             matcher: self.matcher,
             target: self
                 .target
+                .to_compact_string(),
+            replacement: self
+                .replacement
                 .to_compact_string(),
         })
     }
@@ -61,26 +98,28 @@ impl<'a> HookConfigBuilder<'a> {
 ///
 /// # Fields
 ///
-/// * `pattern` - Target uri to regex to matchw with.
-/// * `replacement` - The replacement uri.
+/// * `target` - A regex pattern to match uri against to.
+/// * `replacement` - The uri replacement.
 ///
 /// # Examples
 ///
 /// ```rust,no_run
 /// use std::collections::HashMap;
-/// use vetis_rewrite::strip_prefix::HookConfig;
+/// use vetis_rewrite::{regex::HookConfig};
 ///
 /// let auth = HookConfig::builder()
-///     .target("/home")
+///     .target(r"/(hello*)/(world*)")
+///     .replacement("/$2/$1")
 ///     .build();
 /// ```
-pub struct HookConfig {
+pub struct PathRegexRewriteHookConfig {
     matcher: Option<Box<dyn MatcherConfig>>,
     target: Str,
+    replacement: Str,
 }
 
-#[typetag::serde(name = "strip_prefix")]
-impl vetis::hook::HookConfig for HookConfig {
+#[typetag::serde(name = "path_regex_rewrite")]
+impl vetis::hook::HookConfig for PathRegexRewriteHookConfig {
     fn matcher(&self) -> Option<&dyn MatcherConfig> {
         self.matcher
             .as_ref()
@@ -92,25 +131,25 @@ impl vetis::hook::HookConfig for HookConfig {
     }
 
     fn boxed_hook(&self) -> Box<dyn VetisHook> {
-        Box::new(StripPrefixHook::new(self.clone()))
+        Box::new(PathRegexRewriteHook::new(self.clone()))
     }
 }
 
-impl HookConfig {
+impl PathRegexRewriteHookConfig {
     /// Creates a new `HookConfigBuilder` with default settings.
     ///
     /// # Returns
     ///
     /// * `HookConfigBuilder` - The builder.
     pub fn builder<'a>() -> HookConfigBuilder<'a> {
-        HookConfigBuilder { matcher: None, target: "/api" }
+        HookConfigBuilder { matcher: None, target: "/api", replacement: "/api.php?action=$1" }
     }
 
     /// Return match pattern
     ///
     /// # Returns
     ///
-    /// * `&String` - Rewrite mode.
+    /// * `&str` - Rewrite mode.
     pub fn target(&self) -> &str {
         &self.target
     }
@@ -123,36 +162,54 @@ impl HookConfig {
     pub fn target_mut(&mut self) -> &mut Str {
         &mut self.target
     }
+
+    /// Return replacement expression
+    ///
+    /// # Returns
+    ///
+    /// * `&str` - Rewrite mode.
+    pub fn replacement(&self) -> &str {
+        &self.replacement
+    }
+
+    /// Return mutable replacement expression
+    ///
+    /// # Returns
+    ///
+    /// * `&mut Str` - Rewrite mode.
+    pub fn replacement_mut(&mut self) -> &mut Str {
+        &mut self.replacement
+    }
 }
 
-/// HookReplaceHook allow replace uri
-pub struct StripPrefixHook {
+/// PathRegexRewriteHook allow rewrite uri using regex
+pub struct PathRegexRewriteHook {
     matcher: Option<Box<dyn Matcher>>,
     target: Option<Regex>,
-    config: HookConfig,
+    config: PathRegexRewriteHookConfig,
 }
 
-unsafe impl Send for StripPrefixHook {}
-unsafe impl Sync for StripPrefixHook {}
+unsafe impl Send for PathRegexRewriteHook {}
+unsafe impl Sync for PathRegexRewriteHook {}
 
-impl StripPrefixHook {
-    /// Build a new RegexHook out of its configuration
-    pub fn new(config: HookConfig) -> Self {
+impl PathRegexRewriteHook {
+    /// Build a new RegexRewriteHook out of its configuration
+    pub fn new(config: PathRegexRewriteHookConfig) -> Self {
         Self { matcher: None, target: None, config }
     }
 
     /// Return reference to the hook configuration
-    pub fn config(&self) -> &HookConfig {
+    pub fn config(&self) -> &PathRegexRewriteHookConfig {
         &self.config
     }
 
     /// Return mutable reference to the hook configuration
-    pub fn config_mut(&mut self) -> &mut HookConfig {
+    pub fn config_mut(&mut self) -> &mut PathRegexRewriteHookConfig {
         &mut self.config
     }
 }
 
-impl Hook for StripPrefixHook {
+impl Hook for PathRegexRewriteHook {
     fn init<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
         Box::pin(async move {
             let target = Regex::new(&self.config.target)
@@ -190,15 +247,18 @@ impl Hook for StripPrefixHook {
         let future = async move {
             let source_uri = request.uri_mut();
 
+            let target_uri = &self
+                .config
+                .replacement;
+
             if let Some(target) = &self.target {
                 let replaced_uri = target
-                    .replace_all(&source_uri.to_string(), String::new())
+                    .replace_all(source_uri.path(), target_uri.to_string())
                     .to_string();
 
                 *source_uri = Uri::from_str(&replaced_uri)
                     .map_err(|e| VetisError::hook(e.to_compact_string()))?;
-            };
-
+            }
             Ok((request, response))
         };
 

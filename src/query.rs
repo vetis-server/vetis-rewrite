@@ -1,12 +1,9 @@
 use cel::Context;
 use compact_str::ToCompactString;
-use http::Uri;
-use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::str::FromStr;
 use vetis::{
     Request, Response, Str, VetisFutureResult, VetisHook, VetisResult,
-    errors::VetisError,
+    errors::{ConfigError, VetisError},
     hook::{Hook, HookPhase},
     matcher::{Matcher, MatcherConfig},
 };
@@ -14,12 +11,16 @@ use vetis::{
 /// A builder for creating a `RewriteHookConfig`.
 pub struct HookConfigBuilder<'a> {
     matcher: Option<Box<dyn MatcherConfig>>,
-    target: &'a str,
-    replacement: &'a str,
+    param: &'a str,
+    value: &'a str,
 }
 
 impl<'a> HookConfigBuilder<'a> {
     /// Allow set a matcher
+    ///
+    /// # Arguments
+    ///
+    /// * `matcher` - Matcher configuration to use
     ///
     /// # Returns
     ///
@@ -32,39 +33,63 @@ impl<'a> HookConfigBuilder<'a> {
         self
     }
 
-    /// Allow set a target
+    /// Allow set param name
+    ///
+    /// # Arguments
+    ///
+    /// * `param` - Query param name
     ///
     /// # Returns
     ///
     /// * `Self` - The builder.
-    pub fn target(mut self, target: &'a str) -> Self {
-        self.target = target;
+    pub fn param(mut self, param: &'a str) -> Self {
+        self.param = param;
         self
     }
 
-    /// Allow set a replacement
+    /// Allow set query param value
+    ///
+    /// # Arguments
+    ///
+    /// * `param` - Query param name
     ///
     /// # Returns
     ///
     /// * `Self` - The builder.
-    pub fn replacement(mut self, replacement: &'a str) -> Self {
-        self.replacement = replacement;
+    pub fn value(mut self, value: &'a str) -> Self {
+        self.value = value;
         self
     }
 
-    /// Build the `HookConfig` with the configured settings.
+    /// Build the `QueryRewriteHookConfig` with the configured settings.
     ///
     /// # Returns
     ///
-    /// * `VetisResult<HookConfig>` - The `HookConfig` with the configured settings.
-    pub fn build(self) -> VetisResult<HookConfig> {
-        Ok(HookConfig {
+    /// * `VetisResult<QueryRewriteHookConfig>` - The `QueryRewriteHookConfig` with the configured settings.
+    pub fn build(self) -> VetisResult<QueryRewriteHookConfig> {
+        if self
+            .param
+            .is_empty()
+        {
+            return Err(VetisError::config(ConfigError::hook("Query param name cannot be empty!")));
+        }
+
+        if self
+            .value
+            .is_empty()
+        {
+            return Err(VetisError::config(ConfigError::hook(
+                "Query param value cannot be empty!",
+            )));
+        }
+
+        Ok(QueryRewriteHookConfig {
             matcher: self.matcher,
-            target: self
-                .target
+            param: self
+                .param
                 .to_compact_string(),
-            replacement: self
-                .replacement
+            value: self
+                .value
                 .to_compact_string(),
         })
     }
@@ -89,14 +114,14 @@ impl<'a> HookConfigBuilder<'a> {
 ///     .replacement("/$2/$1")
 ///     .build();
 /// ```
-pub struct HookConfig {
+pub struct QueryRewriteHookConfig {
     matcher: Option<Box<dyn MatcherConfig>>,
-    target: Str,
-    replacement: Str,
+    param: Str,
+    value: Str,
 }
 
 #[typetag::serde(name = "query_rewrite")]
-impl vetis::hook::HookConfig for HookConfig {
+impl vetis::hook::HookConfig for QueryRewriteHookConfig {
     fn matcher(&self) -> Option<&dyn MatcherConfig> {
         self.matcher
             .as_ref()
@@ -108,97 +133,94 @@ impl vetis::hook::HookConfig for HookConfig {
     }
 
     fn boxed_hook(&self) -> Box<dyn VetisHook> {
-        Box::new(QueryHook::new(self.clone()))
+        Box::new(QueryRewriteHook::new(self.clone()))
     }
 }
 
-impl HookConfig {
+impl QueryRewriteHookConfig {
     /// Creates a new `HookConfigBuilder` with default settings.
     ///
     /// # Returns
     ///
     /// * `HookConfigBuilder` - The builder.
     pub fn builder<'a>() -> HookConfigBuilder<'a> {
-        HookConfigBuilder { matcher: None, target: "/api", replacement: "/api.php?action=$1" }
+        HookConfigBuilder { matcher: None, param: "/api", value: "/api.php?action=$1" }
     }
 
-    /// Return query target pattern
+    /// Return query param
     ///
     /// # Returns
     ///
     /// * `&str` - Rewrite mode.
-    pub fn target(&self) -> &str {
-        &self.target
+    pub fn param(&self) -> &str {
+        &self.param
     }
 
-    /// Return mutable reference to the target pattern
+    /// Return mutable reference to the query param
     ///
     /// # Returns
     ///
-    /// * `&str` - Rewrite mode.
-    pub fn target_mut(&mut self) -> &str {
-        &self.target
+    /// * `&Str` - Rewrite mode.
+    pub fn param_mut(&mut self) -> &mut Str {
+        &mut self.param
     }
 
-    /// Return replacement expression
+    /// Return query param value
     ///
     /// # Returns
     ///
-    /// * `&str` - Rewrite mode.
-    pub fn replacement(&self) -> &str {
-        &self.replacement
+    /// * `&str` - Query param value.
+    pub fn value(&self) -> &str {
+        &self.value
     }
 
-    /// Return mutable reference to the replacement expression
+    /// Return mutable reference to the query param value
     ///
     /// # Returns
     ///
-    /// * `&str` - Rewrite mode.
-    pub fn replacement_mut(&mut self) -> &str {
-        &self.replacement
+    /// * `&mut Str` - A mutable query param value.
+    pub fn value_mut(&mut self) -> &mut Str {
+        &mut self.value
     }
 }
 
-/// RegexHook allow rewrite uri using regex
-pub struct QueryHook {
+/// QueryRewriteHook allow rewrite uri using regex
+pub struct QueryRewriteHook {
     matcher: Option<Box<dyn Matcher>>,
-    target: Option<Regex>,
-    config: HookConfig,
+    config: QueryRewriteHookConfig,
 }
 
-unsafe impl Send for QueryHook {}
-unsafe impl Sync for QueryHook {}
+unsafe impl Send for QueryRewriteHook {}
+unsafe impl Sync for QueryRewriteHook {}
 
-impl QueryHook {
+impl QueryRewriteHook {
     /// Build a new RegexHook out of its configuration
-    pub fn new(config: HookConfig) -> Self {
-        Self { matcher: None, target: None, config }
+    pub fn new(config: QueryRewriteHookConfig) -> Self {
+        Self { matcher: None, config }
     }
 
     /// Return reference to the hook configuration
-    pub fn config(&self) -> &HookConfig {
+    pub fn config(&self) -> &QueryRewriteHookConfig {
         &self.config
     }
 
     /// Return mutable reference to the hook configuration
-    pub fn config_mut(&mut self) -> &mut HookConfig {
+    pub fn config_mut(&mut self) -> &mut QueryRewriteHookConfig {
         &mut self.config
     }
 }
 
-impl Hook for QueryHook {
+impl Hook for QueryRewriteHook {
     fn init<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
         Box::pin(async move {
-            let target = Regex::new(&self.config.target)
-                .map_err(|e| VetisError::hook(e.to_compact_string()))?;
-
             let matcher = self
                 .config
                 .matcher
                 .as_ref()
                 .map(|matcher_config| matcher_config.boxed_matcher());
-            self.target = Some(target);
+
             self.matcher = matcher;
+
             Ok(())
         })
     }
@@ -222,21 +244,9 @@ impl Hook for QueryHook {
         response: Option<Response>,
     ) -> VetisFutureResult<'a, (Request, Option<Response>)> {
         let future = async move {
-            let source_uri = request.uri_mut();
+            let _source_uri = request.uri_mut();
 
-            let target_uri = self
-                .config
-                .replacement
-                .clone();
-
-            if let Some(target) = &self.target {
-                let replaced_uri = target
-                    .replace_all(&source_uri.to_string(), target_uri.to_string())
-                    .to_string();
-
-                *source_uri = Uri::from_str(&replaced_uri)
-                    .map_err(|e| VetisError::hook(e.to_compact_string()))?;
-            }
+            // TODO: Handle query params manipulation
 
             Ok((request, response))
         };

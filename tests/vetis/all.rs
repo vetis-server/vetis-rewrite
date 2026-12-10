@@ -15,7 +15,7 @@ use vetis::{VetisServer as _, VetisTestResult};
 #[allow(unused_imports)]
 use vetis_flash::FlashHookConfig;
 #[allow(unused_imports)]
-use vetis_rewrite::regex::HookConfig;
+use vetis_rewrite::path_regex::PathRegexRewriteHookConfig;
 use vetis_tokio::Vetis;
 
 #[tokio::test]
