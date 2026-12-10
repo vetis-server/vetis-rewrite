@@ -7,12 +7,11 @@ vetis-rewrite adds diffent rewrite types for your host path, choose the most app
 ## Available rewrite hooks
 
 - query
-- regex
+- path_regex
 - replace
 - req_headers
 - res_headers
-- strip_prefix
-- strip_suffix
+- strip
 
 ## Installation
 
@@ -28,21 +27,29 @@ vetis-rewrite = "0.1.0"
 Below you can find instruction on how to configure many auth options availble
 on vetis.
 
-### stdout
+### regex
 
 #### Using API
 
 ```rust,ignore
-use vetis_rewriten ::basic::HookConfig as BasicAuthHookConfig;
+use vetis_rewrite::regex::PathRegexRewritHookConfig;
 
-let config = BasicAuthHookConfig::builder()
+let config = PathRegexRewriteHookConfig::builder()
+    .matcher(
+        PathMatcherConfig::builder()
+            .add_path("/hello/world*")
+            .build()
+            .unwrap(),
+    )
+    .target("/(hello*)/(world*)")
+    .replacement("/(hello*)/(world*)")
     .build()?;
 ```
 
 #### vetis.yaml
 
 ```yaml
-name: "regex_rewrite"
+name: "path_regex_rewrite"
 matcher:
   type: "path"
   paths:
@@ -54,12 +61,8 @@ replacement: "/$2/$1"
 #### Configuration Options
 
 - **matcher**: If set, this hook will be only called if request meet the criteria defined by him, otherwise, all requests will call this hook (optional)
-
-### Runtime Features
-
-Choose the appropriate runtime feature for your project:
-
-- `runtime-tokio` (default): Use with Tokio runtime
+- **target**: Allow specifify on which uri components regex will match on
+- **replacement**: Allow provide a new uri component based on capture groups
 
 ## License
 
