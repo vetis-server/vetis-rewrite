@@ -23,19 +23,13 @@ async fn test_from_file() -> VetisTestResult<()> {
     let config_path = Path::new("files/public/vetis-rewrite.yaml");
     expect(config_path.exists()).to_be(truthy());
 
-    let file = read_to_string(&config_path)
-        .await
-        .unwrap();
+    let file = read_to_string(&config_path).await.unwrap();
     let config = serde_yaml_ng::from_str::<VetisConfig>(&file).unwrap();
 
-    let config_clone = config
-        .server()
-        .clone();
+    let config_clone = config.server().clone();
 
     let mut server = Vetis::from_config(config_clone);
-    server
-        .start()
-        .await?;
+    server.start().await?;
 
     let cert = tokio::fs::read(CA_CERT).await?;
     let client = deboa_tokio::Client::builder()
@@ -49,12 +43,7 @@ async fn test_from_file() -> VetisTestResult<()> {
         .await?;
 
     expect(request.status()).to_be(eq(http::StatusCode::OK));
-    expect(
-        request
-            .text()
-            .await?,
-    )
-    .to_be(eq("Hello VeTiS!"));
+    expect(request.text().await?).to_be(eq("Hello VeTiS!"));
 
     // Test path replace rewrite
     let request = request::get("https://localhost:8443/app/service")?
@@ -63,12 +52,7 @@ async fn test_from_file() -> VetisTestResult<()> {
         .await?;
 
     expect(request.status()).to_be(eq(http::StatusCode::OK));
-    expect(
-        request
-            .text()
-            .await?,
-    )
-    .to_be(eq("Well done!"));
+    expect(request.text().await?).to_be(eq("Well done!"));
 
     // Test strip prefix rewrite
     let request = request::get("https://localhost:8443/home/service")?
@@ -77,12 +61,7 @@ async fn test_from_file() -> VetisTestResult<()> {
         .await?;
 
     expect(request.status()).to_be(eq(http::StatusCode::OK));
-    expect(
-        request
-            .text()
-            .await?,
-    )
-    .to_be(eq("Welcome to Services Portal!"));
+    expect(request.text().await?).to_be(eq("Welcome to Services Portal!"));
 
     // Test strip suffix rewrite
     let request = request::get("https://localhost:8443/portal/home")?
@@ -91,16 +70,9 @@ async fn test_from_file() -> VetisTestResult<()> {
         .await?;
 
     expect(request.status()).to_be(eq(http::StatusCode::OK));
-    expect(
-        request
-            .text()
-            .await?,
-    )
-    .to_be(eq("Welcome to Portal!"));
+    expect(request.text().await?).to_be(eq("Welcome to Portal!"));
 
-    server
-        .stop()
-        .await?;
+    server.stop().await?;
 
     Ok(())
 }

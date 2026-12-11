@@ -27,7 +27,7 @@ impl<'a> HookConfigBuilder<'a> {
     /// * `Self` - The builder.
     pub fn matcher<M>(mut self, matcher: M) -> Self
     where
-        M: MatcherConfig + Send + Sync + 'static,
+        M: MatcherConfig + 'static,
     {
         self.matcher = Some(Box::new(matcher));
         self
@@ -67,17 +67,13 @@ impl<'a> HookConfigBuilder<'a> {
     ///
     /// * `VetisResult<QueryRewriteHookConfig>` - The `QueryRewriteHookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<QueryRewriteHookConfig> {
-        if self
-            .param
-            .is_empty()
-        {
-            return Err(VetisError::config(ConfigError::hook("Query param name cannot be empty!")));
+        if self.param.is_empty() {
+            return Err(VetisError::config(ConfigError::hook(
+                "Query param name cannot be empty!",
+            )));
         }
 
-        if self
-            .value
-            .is_empty()
-        {
+        if self.value.is_empty() {
             return Err(VetisError::config(ConfigError::hook(
                 "Query param value cannot be empty!",
             )));
@@ -85,12 +81,8 @@ impl<'a> HookConfigBuilder<'a> {
 
         Ok(QueryRewriteHookConfig {
             matcher: self.matcher,
-            param: self
-                .param
-                .to_compact_string(),
-            value: self
-                .value
-                .to_compact_string(),
+            param: self.param.to_compact_string(),
+            value: self.value.to_compact_string(),
         })
     }
 }
@@ -123,9 +115,7 @@ pub struct QueryRewriteHookConfig {
 #[typetag::serde(name = "query_rewrite")]
 impl vetis::hook::HookConfig for QueryRewriteHookConfig {
     fn matcher(&self) -> Option<&dyn MatcherConfig> {
-        self.matcher
-            .as_ref()
-            .map(|m| m.as_ref())
+        self.matcher.as_ref().map(|m| m.as_ref())
     }
 
     fn boxed_clone(&self) -> Box<dyn vetis::hook::HookConfig> {
@@ -144,7 +134,11 @@ impl QueryRewriteHookConfig {
     ///
     /// * `HookConfigBuilder` - The builder.
     pub fn builder<'a>() -> HookConfigBuilder<'a> {
-        HookConfigBuilder { matcher: None, param: "/api", value: "/api.php?action=$1" }
+        HookConfigBuilder {
+            matcher: None,
+            param: "/api",
+            value: "/api.php?action=$1",
+        }
     }
 
     /// Return query param
@@ -196,7 +190,10 @@ unsafe impl Sync for QueryRewriteHook {}
 impl QueryRewriteHook {
     /// Build a new RegexHook out of its configuration
     pub fn new(config: QueryRewriteHookConfig) -> Self {
-        Self { matcher: None, config }
+        Self {
+            matcher: None,
+            config,
+        }
     }
 
     /// Return reference to the hook configuration
@@ -226,7 +223,11 @@ impl Hook for QueryRewriteHook {
     }
 
     fn has_matches(&self, context: &Context) -> bool {
-        if let Some(matcher) = &self.matcher { matcher.is_match(context) } else { true }
+        if let Some(matcher) = &self.matcher {
+            matcher.is_match(context)
+        } else {
+            true
+        }
     }
 
     fn phase(&self) -> HookPhase {
@@ -234,8 +235,7 @@ impl Hook for QueryRewriteHook {
     }
 
     fn matcher_mut(&mut self) -> Option<&mut Box<dyn Matcher>> {
-        self.matcher
-            .as_mut()
+        self.matcher.as_mut()
     }
 
     fn handle<'a>(

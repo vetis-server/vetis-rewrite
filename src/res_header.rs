@@ -7,11 +7,11 @@ use vetis::{
     matcher::{Matcher, MatcherConfig},
 };
 
-/// A builder for creating a `ReqHeadersHookConfig`.
+/// A builder for creating a `ResHeadersHookConfig`.
 pub struct HookConfigBuilder<'a> {
     matcher: Option<Box<dyn MatcherConfig>>,
-    pattern: &'a str,
-    replacement: &'a str,
+    field: &'a str,
+    value: &'a str,
 }
 
 impl<'a> HookConfigBuilder<'a> {
@@ -26,81 +26,74 @@ impl<'a> HookConfigBuilder<'a> {
     /// * `Self` - The builder.
     pub fn matcher<M>(mut self, matcher: M) -> Self
     where
-        M: MatcherConfig + Send + Sync + 'static,
+        M: MatcherConfig + 'static,
     {
         self.matcher = Some(Box::new(matcher));
         self
     }
 
-    /// Allow set a pattern
+    /// Allow set a field
     ///
     /// # Returns
     ///
     /// * `Self` - The builder.
-    pub fn pattern(mut self, pattern: &'a str) -> Self {
-        self.pattern = pattern;
+    pub fn field(mut self, field: &'a str) -> Self {
+        self.field = field;
         self
     }
 
-    /// Allow set a replacement
+    /// Allow set a value
     ///
     /// # Returns
     ///
     /// * `Self` - The builder.
-    pub fn replacement(mut self, replacement: &'a str) -> Self {
-        self.replacement = replacement;
+    pub fn value(mut self, value: &'a str) -> Self {
+        self.value = value;
         self
     }
 
-    /// Build the `HookConfig` with the configured settings.
+    /// Build the `ResponseHeaderRewriteHookConfig` with the configured settings.
     ///
     /// # Returns
     ///
-    /// * `VetisResult<HookConfig>` - The `HookConfig` with the configured settings.
-    pub fn build(self) -> VetisResult<HookConfig> {
-        Ok(HookConfig {
+    /// * `VetisResult<ResponseHeaderRewriteHookConfig>` - The `ResponseHeaderRewriteHookConfig` with the configured settings.
+    pub fn build(self) -> VetisResult<ResponseHeaderRewriteHookConfig> {
+        Ok(ResponseHeaderRewriteHookConfig {
             matcher: self.matcher,
-            pattern: self
-                .pattern
-                .to_compact_string(),
-            replacement: self
-                .replacement
-                .to_compact_string(),
+            field: self.field.to_compact_string(),
+            value: self.value.to_compact_string(),
         })
     }
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
-/// A struct with basic authentication configuration.
+/// A struct with response header rewrite configuration.
 ///
 /// # Fields
 ///
-/// * `users` - A map of username to hashed password.
-/// * `algorithm` - The algorithm used for password hashing.
-/// * `htpasswd` - The path to the htpasswd file.
+/// * `matcher` - Matcher which holds a condition to call this hook.
+/// * `field` - Header field name.
+/// * `value` - Header field value.
 ///
 /// # Examples
 ///
 /// ```rust,no_run
 /// use std::collections::HashMap;
-/// use vetis_rewrite::{RewriteMode, RegexRewriteConfig};
+/// use vetis_rewrite::ResponseHeaderRewriteHookConfig;
 ///
-/// let auth = RegexRewriteConfig::builder()
-///     .mode(RewriteModel::Regex)
+/// let rewrite_hook__config = ResponseHeaderRewriteHookConfig::builder()
 ///     .build();
 /// ```
-pub struct HookConfig {
+pub struct ResponseHeaderRewriteHookConfig {
     matcher: Option<Box<dyn MatcherConfig>>,
-    pattern: Str,
-    replacement: Str,
+    field: Str,
+    value: Str,
 }
 
-#[typetag::serde(name = "req_headers_rewrite")]
-impl vetis::hook::HookConfig for HookConfig {
+#[typetag::serde(name = "res_header_rewrite")]
+impl vetis::hook::HookConfig for ResponseHeaderRewriteHookConfig {
     fn matcher(&self) -> Option<&dyn MatcherConfig> {
-        self.matcher
-            .as_ref()
-            .map(|m| m.as_ref())
+        self.matcher.as_ref().map(|m| m.as_ref())
     }
 
     fn boxed_clone(&self) -> Box<dyn vetis::hook::HookConfig> {
@@ -108,11 +101,11 @@ impl vetis::hook::HookConfig for HookConfig {
     }
 
     fn boxed_hook(&self) -> Box<dyn VetisHook> {
-        Box::new(ReqHeaderHook::new(self.clone()))
+        Box::new(ResponseHeaderRewriteHook::new(self.clone()))
     }
 }
 
-impl HookConfig {
+impl ResponseHeaderRewriteHookConfig {
     /// Creates a new `HookConfigBuilder` with default settings.
     ///
     /// # Returns
@@ -121,76 +114,79 @@ impl HookConfig {
     pub fn builder<'a>() -> HookConfigBuilder<'a> {
         HookConfigBuilder {
             matcher: None,
-            pattern: "/api/([a-z]*)",
-            replacement: "/api.php?action=$1",
+            field: "/api/([a-z]*)",
+            value: "/api.php?action=$1",
         }
     }
 
-    /// Return match pattern
+    /// Return header field
     ///
     /// # Returns
     ///
-    /// * `&String` - Rewrite mode.
-    pub fn pattern(&self) -> &str {
-        &self.pattern
+    /// * `&Str` - Rewrite mode.
+    pub fn field(&self) -> &Str {
+        &self.field
     }
 
-    /// Return mutable match pattern
+    /// Return mutable header field
     ///
     /// # Returns
     ///
     /// * `&mut Str` - Rewrite mode.
-    pub fn pattern_mut(&mut self) -> &mut Str {
-        &mut self.pattern
+    pub fn field_mut(&mut self) -> &mut Str {
+        &mut self.field
     }
 
-    /// Return replacement expression
+    /// Return value
     ///
     /// # Returns
     ///
-    /// * `&String` - Rewrite mode.
-    pub fn replacement(&self) -> &str {
-        &self.replacement
+    /// * `&Str` - header value.
+    pub fn value(&self) -> &Str {
+        &self.value
     }
 
-    /// Return mutable replacement expression
+    /// Return mutable header value
     ///
     /// # Returns
     ///
     /// * `&mut Str` - Rewrite mode.
-    pub fn replacement_mut(&mut self) -> &mut Str {
-        &mut self.replacement
+    pub fn value_mut(&mut self) -> &mut Str {
+        &mut self.value
     }
 }
 
-/// ReqHeaderHook allow rewrite uri using regex
-pub struct ReqHeaderHook {
+/// ResponseHeaderRewriteHook allow manipulate response headers
+pub struct ResponseHeaderRewriteHook {
     matcher: Option<Box<dyn Matcher>>,
     #[allow(dead_code)]
-    config: HookConfig,
+    config: ResponseHeaderRewriteHookConfig,
 }
 
-unsafe impl Send for ReqHeaderHook {}
-unsafe impl Sync for ReqHeaderHook {}
+unsafe impl Send for ResponseHeaderRewriteHook {}
+unsafe impl Sync for ResponseHeaderRewriteHook {}
 
-impl ReqHeaderHook {
+impl ResponseHeaderRewriteHook {
     /// Build a new RegexHook out of its configuration
-    pub fn new(config: HookConfig) -> Self {
-        Self { matcher: None, config }
+    pub fn new(config: ResponseHeaderRewriteHookConfig) -> Self {
+        Self {
+            matcher: None,
+            config,
+        }
     }
 
     /// Return reference to the hook configuration
-    pub fn config(&self) -> &HookConfig {
+    pub fn config(&self) -> &ResponseHeaderRewriteHookConfig {
         &self.config
     }
 
     /// Return mutable reference to the hook configuration
-    pub fn config_mut(&mut self) -> &mut HookConfig {
+    pub fn config_mut(&mut self) -> &mut ResponseHeaderRewriteHookConfig {
         &mut self.config
     }
 }
 
-impl Hook for ReqHeaderHook {
+impl Hook for ResponseHeaderRewriteHook {
     fn init<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
         Box::pin(async move {
             let matcher = self
@@ -204,16 +200,19 @@ impl Hook for ReqHeaderHook {
     }
 
     fn has_matches(&self, context: &Context) -> bool {
-        if let Some(matcher) = &self.matcher { matcher.is_match(context) } else { true }
+        if let Some(matcher) = &self.matcher {
+            matcher.is_match(context)
+        } else {
+            true
+        }
     }
 
     fn phase(&self) -> HookPhase {
-        HookPhase::Rewrite
+        HookPhase::PostContent
     }
 
     fn matcher_mut(&mut self) -> Option<&mut Box<dyn Matcher>> {
-        self.matcher
-            .as_mut()
+        self.matcher.as_mut()
     }
 
     fn handle<'a>(
@@ -222,9 +221,7 @@ impl Hook for ReqHeaderHook {
         response: Option<Response>,
     ) -> VetisFutureResult<'a, (Request, Option<Response>)> {
         let future = async move {
-            let _source_uri = request
-                .uri()
-                .clone();
+            let _source_uri = request.uri().clone();
 
             Ok((request, response))
         };

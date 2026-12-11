@@ -30,7 +30,7 @@ impl<'a> HookConfigBuilder<'a> {
     /// * `Self` - The builder.
     pub fn matcher<M>(mut self, matcher: M) -> Self
     where
-        M: MatcherConfig + Send + Sync + 'static,
+        M: MatcherConfig + 'static,
     {
         self.matcher = Some(Box::new(matcher));
         self
@@ -70,25 +70,26 @@ impl<'a> HookConfigBuilder<'a> {
     ///
     /// * `VetisResult<PathRegexRewriteHookConfig>` - The `PathRegexRewriteHookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<PathRegexRewriteHookConfig> {
+        if self.target.is_empty() {
+            return Err(VetisError::config(ConfigError::hook(
+                "Target cannot be empty!",
+            )));
+        }
+
+        if self.replacement.is_empty() {
+            return Err(VetisError::config(ConfigError::hook(
+                "Replacement cannot be empty!",
+            )));
+        }
+
         if let Err(e) = Regex::new(self.target) {
             return Err(VetisError::Hook(e.to_compact_string()));
         }
 
-        if self
-            .replacement
-            .is_empty()
-        {
-            return Err(VetisError::config(ConfigError::hook("Replacement cannot be empty!")));
-        }
-
         Ok(PathRegexRewriteHookConfig {
             matcher: self.matcher,
-            target: self
-                .target
-                .to_compact_string(),
-            replacement: self
-                .replacement
-                .to_compact_string(),
+            target: self.target.to_compact_string(),
+            replacement: self.replacement.to_compact_string(),
         })
     }
 }
@@ -121,9 +122,7 @@ pub struct PathRegexRewriteHookConfig {
 #[typetag::serde(name = "path_regex_rewrite")]
 impl vetis::hook::HookConfig for PathRegexRewriteHookConfig {
     fn matcher(&self) -> Option<&dyn MatcherConfig> {
-        self.matcher
-            .as_ref()
-            .map(|m| m.as_ref())
+        self.matcher.as_ref().map(|m| m.as_ref())
     }
 
     fn boxed_clone(&self) -> Box<dyn vetis::hook::HookConfig> {
@@ -142,7 +141,11 @@ impl PathRegexRewriteHookConfig {
     ///
     /// * `HookConfigBuilder` - The builder.
     pub fn builder<'a>() -> HookConfigBuilder<'a> {
-        HookConfigBuilder { matcher: None, target: "/api", replacement: "/api.php?action=$1" }
+        HookConfigBuilder {
+            matcher: None,
+            target: "/api",
+            replacement: "/api.php?action=$1",
+        }
     }
 
     /// Return match pattern
@@ -195,7 +198,11 @@ unsafe impl Sync for PathRegexRewriteHook {}
 impl PathRegexRewriteHook {
     /// Build a new RegexRewriteHook out of its configuration
     pub fn new(config: PathRegexRewriteHookConfig) -> Self {
-        Self { matcher: None, target: None, config }
+        Self {
+            matcher: None,
+            target: None,
+            config,
+        }
     }
 
     /// Return reference to the hook configuration
@@ -227,7 +234,11 @@ impl Hook for PathRegexRewriteHook {
     }
 
     fn has_matches(&self, context: &Context) -> bool {
-        if let Some(matcher) = &self.matcher { matcher.is_match(context) } else { true }
+        if let Some(matcher) = &self.matcher {
+            matcher.is_match(context)
+        } else {
+            true
+        }
     }
 
     fn phase(&self) -> HookPhase {
@@ -235,8 +246,7 @@ impl Hook for PathRegexRewriteHook {
     }
 
     fn matcher_mut(&mut self) -> Option<&mut Box<dyn Matcher>> {
-        self.matcher
-            .as_mut()
+        self.matcher.as_mut()
     }
 
     fn handle<'a>(
@@ -247,9 +257,7 @@ impl Hook for PathRegexRewriteHook {
         let future = async move {
             let source_uri = request.uri_mut();
 
-            let target_uri = &self
-                .config
-                .replacement;
+            let target_uri = &self.config.replacement;
 
             if let Some(target) = &self.target {
                 let replaced_uri = target

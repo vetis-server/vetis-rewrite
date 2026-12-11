@@ -41,7 +41,7 @@ impl<'a> HookConfigBuilder<'a> {
     /// * `Self` - The builder.
     pub fn matcher<M>(mut self, matcher: M) -> Self
     where
-        M: MatcherConfig + Send + Sync + 'static,
+        M: MatcherConfig + 'static,
     {
         self.matcher = Some(Box::new(matcher));
         self
@@ -73,19 +73,16 @@ impl<'a> HookConfigBuilder<'a> {
     ///
     /// * `VetisResult<StripRewriteHookConfig>` - The `StripRewriteHookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<StripRewriteHookConfig> {
-        if self
-            .target
-            .is_empty()
-        {
-            return Err(VetisError::config(ConfigError::hook("Target cannot be empty!")));
+        if self.target.is_empty() {
+            return Err(VetisError::config(ConfigError::hook(
+                "Target cannot be empty!",
+            )));
         }
 
         Ok(StripRewriteHookConfig {
             matcher: self.matcher,
             mode: self.mode,
-            target: self
-                .target
-                .to_compact_string(),
+            target: self.target.to_compact_string(),
         })
     }
 }
@@ -117,9 +114,7 @@ pub struct StripRewriteHookConfig {
 #[typetag::serde(name = "strip_rewrite")]
 impl vetis::hook::HookConfig for StripRewriteHookConfig {
     fn matcher(&self) -> Option<&dyn MatcherConfig> {
-        self.matcher
-            .as_ref()
-            .map(|m| m.as_ref())
+        self.matcher.as_ref().map(|m| m.as_ref())
     }
 
     fn boxed_clone(&self) -> Box<dyn vetis::hook::HookConfig> {
@@ -138,7 +133,11 @@ impl StripRewriteHookConfig {
     ///
     /// * `HookConfigBuilder` - The builder.
     pub fn builder<'a>() -> HookConfigBuilder<'a> {
-        HookConfigBuilder { matcher: None, target: "/api", mode: StripMode::Prefix }
+        HookConfigBuilder {
+            matcher: None,
+            target: "/api",
+            mode: StripMode::Prefix,
+        }
     }
 
     /// Return match pattern
@@ -172,7 +171,10 @@ unsafe impl Sync for StripRewriteHook {}
 impl StripRewriteHook {
     /// Build a new RegexHook out of its configuration
     pub fn new(config: StripRewriteHookConfig) -> Self {
-        Self { matcher: None, config }
+        Self {
+            matcher: None,
+            config,
+        }
     }
 
     /// Return reference to the hook configuration
@@ -200,7 +202,11 @@ impl Hook for StripRewriteHook {
     }
 
     fn has_matches(&self, context: &Context) -> bool {
-        if let Some(matcher) = &self.matcher { matcher.is_match(context) } else { true }
+        if let Some(matcher) = &self.matcher {
+            matcher.is_match(context)
+        } else {
+            true
+        }
     }
 
     fn phase(&self) -> HookPhase {
@@ -208,8 +214,7 @@ impl Hook for StripRewriteHook {
     }
 
     fn matcher_mut(&mut self) -> Option<&mut Box<dyn Matcher>> {
-        self.matcher
-            .as_mut()
+        self.matcher.as_mut()
     }
 
     fn handle<'a>(
@@ -218,10 +223,7 @@ impl Hook for StripRewriteHook {
         response: Option<Response>,
     ) -> VetisFutureResult<'a, (Request, Option<Response>)> {
         let future = async move {
-            let uri_parts = request
-                .uri()
-                .clone()
-                .into_parts();
+            let uri_parts = request.uri().clone().into_parts();
 
             let Some(scheme) = uri_parts.scheme else {
                 return Err(VetisError::hook("Missing uri scheme!"));
@@ -239,21 +241,11 @@ impl Hook for StripRewriteHook {
             let replaced_path = if self.config.mode == StripMode::Prefix {
                 path_and_query
                     .path()
-                    .strip_prefix(
-                        &self
-                            .config
-                            .target
-                            .to_string(),
-                    )
+                    .strip_prefix(&self.config.target.to_string())
             } else {
                 path_and_query
                     .path()
-                    .strip_suffix(
-                        &self
-                            .config
-                            .target
-                            .to_string(),
-                    )
+                    .strip_suffix(&self.config.target.to_string())
             }
             .unwrap_or(path_and_query.path());
 

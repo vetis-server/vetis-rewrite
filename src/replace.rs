@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 use vetis::{
     Request, Response, Str, VetisFutureResult, VetisHook, VetisResult,
-    errors::VetisError,
+    errors::{ConfigError, VetisError},
     hook::{Hook, HookPhase},
     matcher::{Matcher, MatcherConfig},
 };
@@ -31,7 +31,7 @@ impl<'a> HookConfigBuilder<'a> {
     /// * `Self` - The builder.
     pub fn matcher<M>(mut self, matcher: M) -> Self
     where
-        M: MatcherConfig + Send + Sync + 'static,
+        M: MatcherConfig + 'static,
     {
         self.matcher = Some(Box::new(matcher));
         self
@@ -81,25 +81,26 @@ impl<'a> HookConfigBuilder<'a> {
     ///
     /// * `VetisResult<ReplaceRewriteHookConfig>` - The `ReplaceRewriteHookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<ReplaceRewriteHookConfig> {
+        if self.target.is_empty() {
+            return Err(VetisError::config(ConfigError::hook(
+                "Target cannot be empty!",
+            )));
+        }
+
+        if self.replacement.is_empty() {
+            return Err(VetisError::config(ConfigError::hook(
+                "Replacement cannot be empty!",
+            )));
+        }
+
         if let Err(e) = Regex::new(self.target) {
             return Err(VetisError::Hook(e.to_compact_string()));
         }
 
-        if self
-            .replacement
-            .is_empty()
-        {
-            return Err(VetisError::hook("Replacement cannot be empty!"));
-        }
-
         Ok(ReplaceRewriteHookConfig {
             matcher: self.matcher,
-            target: self
-                .target
-                .to_compact_string(),
-            replacement: self
-                .replacement
-                .to_compact_string(),
+            target: self.target.to_compact_string(),
+            replacement: self.replacement.to_compact_string(),
             limit: self.limit,
         })
     }
@@ -134,9 +135,7 @@ pub struct ReplaceRewriteHookConfig {
 #[typetag::serde(name = "replace_rewrite")]
 impl vetis::hook::HookConfig for ReplaceRewriteHookConfig {
     fn matcher(&self) -> Option<&dyn MatcherConfig> {
-        self.matcher
-            .as_ref()
-            .map(|m| m.as_ref())
+        self.matcher.as_ref().map(|m| m.as_ref())
     }
 
     fn boxed_clone(&self) -> Box<dyn vetis::hook::HookConfig> {
@@ -155,7 +154,12 @@ impl ReplaceRewriteHookConfig {
     ///
     /// * `HookConfigBuilder` - The builder.
     pub fn builder<'a>() -> HookConfigBuilder<'a> {
-        HookConfigBuilder { matcher: None, target: "/service", replacement: "/api", limit: None }
+        HookConfigBuilder {
+            matcher: None,
+            target: "/service",
+            replacement: "/api",
+            limit: None,
+        }
     }
 
     /// Return match pattern
@@ -226,7 +230,11 @@ unsafe impl Sync for ReplaceRewriteHook {}
 impl ReplaceRewriteHook {
     /// Build a new RegexHook out of its configuration
     pub fn new(config: ReplaceRewriteHookConfig) -> Self {
-        Self { matcher: None, target: None, config }
+        Self {
+            matcher: None,
+            target: None,
+            config,
+        }
     }
 
     /// Return reference to the hook configuration
@@ -257,7 +265,11 @@ impl Hook for ReplaceRewriteHook {
     }
 
     fn has_matches(&self, context: &Context) -> bool {
-        if let Some(matcher) = &self.matcher { matcher.is_match(context) } else { true }
+        if let Some(matcher) = &self.matcher {
+            matcher.is_match(context)
+        } else {
+            true
+        }
     }
 
     fn phase(&self) -> HookPhase {
@@ -265,8 +277,7 @@ impl Hook for ReplaceRewriteHook {
     }
 
     fn matcher_mut(&mut self) -> Option<&mut Box<dyn Matcher>> {
-        self.matcher
-            .as_mut()
+        self.matcher.as_mut()
     }
 
     fn handle<'a>(
@@ -277,17 +288,13 @@ impl Hook for ReplaceRewriteHook {
         let future = async move {
             let source_uri = request.uri_mut();
 
-            let replacement_uri = &self
-                .config
-                .replacement;
+            let replacement_uri = &self.config.replacement;
 
             if let Some(target) = &self.target {
                 let replaced_uri = target
                     .replacen(
                         &source_uri.to_string(),
-                        self.config
-                            .limit
-                            .unwrap_or(1),
+                        self.config.limit.unwrap_or(1),
                         replacement_uri.to_string(),
                     )
                     .to_string();
