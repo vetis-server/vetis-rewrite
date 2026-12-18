@@ -1,29 +1,23 @@
+use crate::action::{RewriteAction, header_action::HeaderAction};
 use cel::Context;
-use compact_str::ToCompactString;
+use http::{HeaderName, HeaderValue};
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use vetis::{
-    Request, Response, Str, VetisFutureResult, VetisHook, VetisResult,
+    Request, Response, ToCompactString as _, VetisFutureResult, VetisHook, VetisResult,
+    errors::VetisError,
     hook::{Hook, HookPhase},
     matcher::{Matcher, MatcherConfig},
 };
 
 /// A builder for creating a `ReqHeadersHookConfig`.
-pub struct HookConfigBuilder<'a> {
+pub struct HookConfigBuilder {
     matcher: Option<Box<dyn MatcherConfig>>,
-    field: &'a str,
-    value: &'a str,
+    actions: Vec<HeaderAction>,
 }
 
-impl<'a> HookConfigBuilder<'a> {
+impl HookConfigBuilder {
     /// Allow set a matcher
-    ///
-    /// # Arguments
-    ///
-    /// * `matcher` - Matcher configuration to use
-    ///
-    /// # Returns
-    ///
-    /// * `Self` - The builder.
     pub fn matcher<M>(mut self, matcher: M) -> Self
     where
         M: MatcherConfig + 'static,
@@ -32,36 +26,19 @@ impl<'a> HookConfigBuilder<'a> {
         self
     }
 
-    /// Allow set a field
-    ///
-    /// # Returns
-    ///
-    /// * `Self` - The builder.
-    pub fn field(mut self, field: &'a str) -> Self {
-        self.field = field;
-        self
-    }
-
-    /// Allow set a value
-    ///
-    /// # Returns
-    ///
-    /// * `Self` - The builder.
-    pub fn value(mut self, value: &'a str) -> Self {
-        self.value = value;
+    /// Allow add action
+    pub fn add_action(mut self, action: HeaderAction) -> Self {
+        self.actions.push(action);
+        self.actions
+            .sort_by_key(|header_action| *header_action.action());
         self
     }
 
     /// Build the `HeaderRewriteHookConfig` with the configured settings.
-    ///
-    /// # Returns
-    ///
-    /// * `VetisResult<HeaderRewriteHookConfig>` - The `HeaderRewriteHookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<HeaderRewriteHookConfig> {
         Ok(HeaderRewriteHookConfig {
             matcher: self.matcher,
-            field: self.field.to_compact_string(),
-            value: self.value.to_compact_string(),
+            actions: self.actions.into_boxed_slice(),
         })
     }
 }
@@ -71,24 +48,31 @@ impl<'a> HookConfigBuilder<'a> {
 ///
 /// # Fields
 ///
-/// * `matcher` - Matcher which holds a condition to call this hook.
-/// * `field` - Header field name.
-/// * `value` - Header field value.
+/// * `matcher` - A optional matcher which can be used to trigger this hook.
+/// * `actions` - A slice of query actions.
 ///
 /// # Examples
 ///
 /// ```rust,no_run
-/// use std::collections::HashMap;
-/// use vetis_rewrite::{RewriteMode, RequestHeaderRewriteHookConfig};
+/// use vetis_rewrite::{action::{HeaderAction, RewriteAction}, header::HookConfig};
 ///
-/// let auth = RequestHeaderRewriteHookConfig::builder()
-///     .mode(RewriteModel::Regex)
+/// let header_action  = HeaderAction::builder()
+///     .action(RewriteAction::Add)
+///     .name("Content-Type")
+///     .value("application/json")
+///     .build();
+///
+/// let header_hook_config = HookConfig::builder()
+///     .add_action(header_action)
 ///     .build();
 /// ```
+///
+/// # Notes
+///
+/// For performance reasons, keep the number of request header rewrites low.
 pub struct HeaderRewriteHookConfig {
     matcher: Option<Box<dyn MatcherConfig>>,
-    field: Str,
-    value: Str,
+    actions: Box<[HeaderAction]>,
 }
 
 #[typetag::serde(name = "header_rewrite")]
@@ -108,52 +92,21 @@ impl vetis::hook::HookConfig for HeaderRewriteHookConfig {
 
 impl HeaderRewriteHookConfig {
     /// Creates a new `HookConfigBuilder` with default settings.
-    ///
-    /// # Returns
-    ///
-    /// * `HookConfigBuilder` - The builder.
-    pub fn builder<'a>() -> HookConfigBuilder<'a> {
+    pub fn builder() -> HookConfigBuilder {
         HookConfigBuilder {
             matcher: None,
-            field: "/api/([a-z]*)",
-            value: "/api.php?action=$1",
+            actions: Vec::new(),
         }
     }
 
-    /// Return field name
-    ///
-    /// # Returns
-    ///
-    /// * `&Str` - Field name.
-    pub fn field(&self) -> &str {
-        &self.field
+    /// Returns actions
+    pub fn actions(&self) -> &[HeaderAction] {
+        &self.actions
     }
 
-    /// Return mutable field name
-    ///
-    /// # Returns
-    ///
-    /// * `&mut Str` - Field name.
-    pub fn field_mut(&mut self) -> &mut Str {
-        &mut self.field
-    }
-
-    /// Return value expression
-    ///
-    /// # Returns
-    ///
-    /// * `&String` - Rewrite mode.
-    pub fn value(&self) -> &str {
-        &self.value
-    }
-
-    /// Return mutable value expression
-    ///
-    /// # Returns
-    ///
-    /// * `&mut Str` - Rewrite mode.
-    pub fn value_mut(&mut self) -> &mut Str {
-        &mut self.value
+    /// Return mutable actions
+    pub fn actions_mut(&mut self) -> &mut [HeaderAction] {
+        &mut self.actions
     }
 }
 
@@ -168,7 +121,7 @@ unsafe impl Send for HeaderRewriteHook {}
 unsafe impl Sync for HeaderRewriteHook {}
 
 impl HeaderRewriteHook {
-    /// Build a new RegexHook out of its configuration
+    /// Build a new HeaderRewriteHook out of its configuration
     pub fn new(config: HeaderRewriteHookConfig) -> Self {
         Self {
             matcher: None,
@@ -218,11 +171,45 @@ impl Hook for HeaderRewriteHook {
 
     fn handle<'a>(
         &'a self,
-        request: Request,
+        mut request: Request,
         response: Option<Response>,
     ) -> VetisFutureResult<'a, (Request, Option<Response>)> {
         let future = async move {
-            let _source_uri = request.uri().clone();
+            for header_action in &self.config.actions {
+                let header_name = HeaderName::from_bytes(header_action.name().as_bytes())
+                    .map_err(|e| VetisError::hook(e.to_compact_string()))?;
+                match header_action.action() {
+                    RewriteAction::Set if let Some(header_value) = header_action.value() => {
+                        let headers = request.headers_mut();
+                        let header_value = HeaderValue::from_str(header_value)
+                            .map_err(|e| VetisError::hook(e.to_compact_string()))?;
+                        headers.insert(header_name, header_value);
+                    }
+                    RewriteAction::Add if let Some(header_value) = header_action.value() => {
+                        let header_value = HeaderValue::from_str(header_value)
+                            .map_err(|e| VetisError::hook(e.to_compact_string()))?;
+                        request.headers_mut().append(header_name, header_value);
+                    }
+                    RewriteAction::Delete => {
+                        request.headers_mut().remove(header_name);
+                    }
+                    RewriteAction::Replace if let Some(find_value) = header_action.value() => {
+                        let headers = request.headers_mut();
+                        let header_value = headers.get_mut(header_name);
+                        if let Some(header_value) = header_value {
+                            let regex = Regex::new(find_value)
+                                .map_err(|e| VetisError::hook(e.to_compact_string()))?;
+                            if regex.is_match(find_value)
+                                && let Some(replacement) = header_action.replacement()
+                            {
+                                *header_value = HeaderValue::from_str(replacement)
+                                    .map_err(|e| VetisError::hook(e.to_compact_string()))?;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
 
             Ok((request, response))
         };

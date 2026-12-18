@@ -31,14 +31,6 @@ pub struct HookConfigBuilder<'a> {
 
 impl<'a> HookConfigBuilder<'a> {
     /// Allow set a matcher
-    ///
-    /// # Arguments
-    ///
-    /// * `matcher` - Matcher configuration to use
-    ///
-    /// # Returns
-    ///
-    /// * `Self` - The builder.
     pub fn matcher<M>(mut self, matcher: M) -> Self
     where
         M: MatcherConfig + 'static,
@@ -48,30 +40,18 @@ impl<'a> HookConfigBuilder<'a> {
     }
 
     /// Allow set mode
-    ///
-    /// # Returns
-    ///
-    /// * `Self` - The builder.
     pub fn mode(mut self, mode: StripMode) -> Self {
         self.mode = mode;
         self
     }
 
     /// Allow set target
-    ///
-    /// # Returns
-    ///
-    /// * `Self` - The builder.
     pub fn target(mut self, target: &'a str) -> Self {
         self.target = target;
         self
     }
 
     /// Build the `StripRewriteHookConfig` with the configured settings.
-    ///
-    /// # Returns
-    ///
-    /// * `VetisResult<StripRewriteHookConfig>` - The `StripRewriteHookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<StripRewriteHookConfig> {
         if self.target.is_empty() {
             return Err(VetisError::config(ConfigError::hook(
@@ -128,10 +108,6 @@ impl vetis::hook::HookConfig for StripRewriteHookConfig {
 
 impl StripRewriteHookConfig {
     /// Creates a new `HookConfigBuilder` with default settings.
-    ///
-    /// # Returns
-    ///
-    /// * `HookConfigBuilder` - The builder.
     pub fn builder<'a>() -> HookConfigBuilder<'a> {
         HookConfigBuilder {
             matcher: None,
@@ -141,19 +117,11 @@ impl StripRewriteHookConfig {
     }
 
     /// Return match pattern
-    ///
-    /// # Returns
-    ///
-    /// * `&String` - Rewrite mode.
     pub fn target(&self) -> &str {
         &self.target
     }
 
     /// Return mutable match pattern
-    ///
-    /// # Returns
-    ///
-    /// * `&mut Str` - Rewrite mode.
     pub fn target_mut(&mut self) -> &mut Str {
         &mut self.target
     }

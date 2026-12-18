@@ -20,14 +20,6 @@ pub struct HookConfigBuilder<'a> {
 
 impl<'a> HookConfigBuilder<'a> {
     /// Allow set a matcher
-    ///
-    /// # Arguments
-    ///
-    /// * `matcher` - Matcher configuration to use
-    ///
-    /// # Returns
-    ///
-    /// * `Self` - The builder.
     pub fn matcher<M>(mut self, matcher: M) -> Self
     where
         M: MatcherConfig + 'static,
@@ -37,38 +29,18 @@ impl<'a> HookConfigBuilder<'a> {
     }
 
     /// Allow set a target pattern
-    ///
-    /// # Arguments
-    ///
-    /// * `target` - Regex pattern to use
-    ///
-    /// # Returns
-    ///
-    /// * `Self` - The builder.
     pub fn target(mut self, target: &'a str) -> Self {
         self.target = target;
         self
     }
 
     /// Allow set a replacement pattern
-    ///
-    /// # Arguments
-    ///
-    /// * `replacement` - Allow specify the replacement pattern with capture group placeholders
-    ///
-    /// # Returns
-    ///
-    /// * `Self` - The builder.
     pub fn replacement(mut self, replacement: &'a str) -> Self {
         self.replacement = replacement;
         self
     }
 
     /// Build the `PathRegexRewriteHookConfig` with the configured settings.
-    ///
-    /// # Returns
-    ///
-    /// * `VetisResult<PathRegexRewriteHookConfig>` - The `PathRegexRewriteHookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<PathRegexRewriteHookConfig> {
         if self.target.is_empty() {
             return Err(VetisError::config(ConfigError::hook(
@@ -136,10 +108,6 @@ impl vetis::hook::HookConfig for PathRegexRewriteHookConfig {
 
 impl PathRegexRewriteHookConfig {
     /// Creates a new `HookConfigBuilder` with default settings.
-    ///
-    /// # Returns
-    ///
-    /// * `HookConfigBuilder` - The builder.
     pub fn builder<'a>() -> HookConfigBuilder<'a> {
         HookConfigBuilder {
             matcher: None,
@@ -149,37 +117,21 @@ impl PathRegexRewriteHookConfig {
     }
 
     /// Return match pattern
-    ///
-    /// # Returns
-    ///
-    /// * `&str` - Rewrite mode.
     pub fn target(&self) -> &str {
         &self.target
     }
 
     /// Return mutable match pattern
-    ///
-    /// # Returns
-    ///
-    /// * `&mut Str` - Rewrite mode.
     pub fn target_mut(&mut self) -> &mut Str {
         &mut self.target
     }
 
     /// Return replacement expression
-    ///
-    /// # Returns
-    ///
-    /// * `&str` - Rewrite mode.
     pub fn replacement(&self) -> &str {
         &self.replacement
     }
 
     /// Return mutable replacement expression
-    ///
-    /// # Returns
-    ///
-    /// * `&mut Str` - Rewrite mode.
     pub fn replacement_mut(&mut self) -> &mut Str {
         &mut self.replacement
     }
