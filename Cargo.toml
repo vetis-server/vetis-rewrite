@@ -1,6 +1,6 @@
 [package]
 name = "vetis-rewrite"
-version = "0.1.0-beta.1"
+version = "0.1.0-dev.1"
 edition = "2024"
 authors = ["Rogerio Araújo <rogerio.araujo@gmail.com>"]
 repository = "https://github.com/vetis-server/vetis-rewrite"
@@ -27,7 +27,7 @@ regex = "1.13.2"
 serde = { version = "1.0.228", features = ["derive", "rc"] }
 typetag = "0.2.22"
 tokio = { version = "1.54.1", optional = true }
-vetis = { version = "0.1.7" }
+vetis = { version = "0.1.8-dev.1" }
 compact_str = "0.10.0"
 form_urlencoded = "1.2.3"
 
@@ -45,8 +45,8 @@ deboa-tokio = { version = "0.2.1-beta.1", default-features = false, features = [
 deboa-ws = { version = "0.2.1" }
 serde_yaml_ng = "0.10.0"
 tokio = { version = "1.54.1", default-features = false, features = ["macros"] }
-vetis-flash = { path = "../vetis-flash" }
-vetis-tokio = { path = "../vetis-tokio", features = ["rust-tls"] }
+vetis-flash = { version = "0.1.0-beta.2" }
+vetis-tokio = { version = "0.1.2-dev.1", features = ["rust-tls"] }
 
 # [patch.crates-io]
 # vetis = { path = "../vetis/vetis" }
