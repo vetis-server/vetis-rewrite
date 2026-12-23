@@ -24,10 +24,10 @@ default = []
 cel = "0.16.0"
 http = "1.6.0"
 regex = "1.13.2"
-serde = { version = "1.0.228", features = ["derive", "rc"] }
+serde = { version = "1.0.230", features = ["derive", "rc"] }
 typetag = "0.2.22"
-tokio = { version = "1.54.1", optional = true }
-vetis = { version = "0.1.8-dev.1" }
+tokio = { version = "1.55.0", optional = true }
+vetis = { version = "0.1.8" }
 compact_str = "0.10.0"
 form_urlencoded = "1.2.3"
 
@@ -44,7 +44,7 @@ deboa-tokio = { version = "0.2.1-beta.1", default-features = false, features = [
 ] }
 deboa-ws = { version = "0.2.1" }
 serde_yaml_ng = "0.10.0"
-tokio = { version = "1.54.1", default-features = false, features = ["macros"] }
+tokio = { version = "1.55.0", default-features = false, features = ["macros"] }
 vetis-flash = { version = "0.1.0-beta.2" }
 vetis-tokio = { version = "0.1.2-dev.1", features = ["rust-tls"] }
 
